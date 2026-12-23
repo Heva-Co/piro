@@ -8,12 +8,11 @@ import PageContainer from "@/components/PageContainer";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import FormActions from "@/components/ui/form-actions";
 import { RRuleEditor, ONE_TIME_RRULE } from "@/components/RRuleEditor";
+import ServicePicker from "@/components/ServicePicker";
 import { maintenancesApi } from "@/lib/api";
-import { useAllServices } from "@/hooks/useServices";
 import { QUERY_KEYS } from "@/constants/api";
 import { ROUTES } from "@/constants/routes";
 import { toDateTimeLocalValue } from "@/utils/date";
@@ -30,11 +29,8 @@ function MaintenanceFormPage() {
   const [durationSeconds, setDurationSeconds] = useState(3600);
   const [recurringRule, setRecurringRule] = useState("FREQ=WEEKLY;BYDAY=MO");
   const [isGlobal, setIsGlobal] = useState(false);
-  const [allServices, setAllServices] = useState(false);
-  const [selectedServices, setSelectedServices] = useState<Set<string>>(new Set());
+  const [selectedServices, setSelectedServices] = useState<string[]>([]);
   const [error, setError] = useState("");
-
-  const { data: services = [] } = useAllServices();
 
   const rRule = scheduleType === "one-time" ? ONE_TIME_RRULE : recurringRule;
 
@@ -47,7 +43,7 @@ function MaintenanceFormPage() {
         rRule,
         durationSeconds,
         isGlobal,
-        serviceSlugs: isGlobal ? undefined : [...selectedServices],
+        serviceSlugs: isGlobal ? undefined : selectedServices,
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: QUERY_KEYS.MAINTENANCES });
@@ -55,20 +51,6 @@ function MaintenanceFormPage() {
     },
     onError: () => setError("Failed to create maintenance."),
   });
-
-  function toggleService(slug: string) {
-    setSelectedServices((prev) => {
-      const next = new Set(prev);
-      if (next.has(slug)) next.delete(slug); else next.add(slug);
-      return next;
-    });
-  }
-
-  function handleAllToggle(checked: boolean) {
-    setAllServices(checked);
-    if (checked) setSelectedServices(new Set(services.map((s) => s.slug)));
-    else setSelectedServices(new Set());
-  }
 
   return (
     <PageContainer>
@@ -168,31 +150,11 @@ function MaintenanceFormPage() {
             {/* Affected Services */}
             {!isGlobal && (
               <MaintenanceField label="Affected Services">
-                <div className="rounded-xl border p-4">
-                  <p className="text-xs text-muted-foreground mb-3">Select services to add:</p>
-                  {services.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No services available.</p>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-y-2 gap-x-4">
-                      <label className="flex items-center gap-2 cursor-pointer col-span-2 pb-2 border-b mb-1">
-                        <Checkbox checked={allServices} onCheckedChange={(c) => handleAllToggle(c === true)} />
-                        <span className="text-sm font-semibold">All</span>
-                      </label>
-                      {services.map((svc) => (
-                        <label key={svc.slug} className="flex items-center gap-2 cursor-pointer">
-                          <Checkbox
-                            checked={selectedServices.has(svc.slug)}
-                            onCheckedChange={() => {
-                              toggleService(svc.slug);
-                              if (allServices) setAllServices(false);
-                            }}
-                          />
-                          <span className="text-sm">{svc.name}</span>
-                        </label>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                <ServicePicker
+                  value={selectedServices}
+                  onChange={setSelectedServices}
+                  placeholder="Select services to add…"
+                />
               </MaintenanceField>
             )}
 

@@ -7,11 +7,11 @@ import { PageHeader } from "@/components/PageHeader";
 import PageContainer from "@/components/PageContainer";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { DateTimePicker } from "@/components/DateTimePicker";
-import { useAllServices } from "@/hooks/useServices";
+import ServicePicker from "@/components/ServicePicker";
+import { useServicesBySlug } from "@/hooks/useServices";
 import { incidentsApi } from "@/lib/actions/incidents";
 import { QUERY_KEYS } from "@/constants/api";
 import { ROUTES } from "@/constants/routes";
@@ -31,7 +31,9 @@ function IncidentFormPage() {
   const [selectedServices, setSelectedServices] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
 
-  const { data: services = [] } = useAllServices();
+  const selectedServiceSlugs = Object.keys(selectedServices);
+  const { data: selectedServicesData = [] } = useServicesBySlug(selectedServiceSlugs);
+  const serviceByName = new Map(selectedServicesData.map((service) => [service.slug, service]));
 
   const createMutation = useMutation({
     mutationFn: async () => {
@@ -57,14 +59,6 @@ function IncidentFormPage() {
     },
     onError: () => setError("Failed to create incident."),
   });
-
-  function toggleService(slug: string) {
-    setSelectedServices((prev) => {
-      const next = { ...prev };
-      if (next[slug]) delete next[slug]; else next[slug] = "DOWN";
-      return next;
-    });
-  }
 
   return (
     <PageContainer>
@@ -112,40 +106,41 @@ function IncidentFormPage() {
               </div>
 
               {/* Affected Services */}
-              {services.length > 0 && (
-                <IncidentField label="Affected Services">
-                  <div className="rounded-xl border border-border divide-y divide-border">
-                    {services.map((svc) => {
-                      const checked = Boolean(selectedServices[svc.slug]);
-                      return (
-                        <div key={svc.slug} className="flex items-center gap-3 px-4 py-2.5">
-                          <Checkbox
-                            id={`svc-${svc.slug}`}
-                            checked={checked}
-                            onCheckedChange={() => toggleService(svc.slug)}
-                          />
-                          <label htmlFor={`svc-${svc.slug}`} className="flex-1 text-sm cursor-pointer text-foreground">
-                            {svc.name}
-                          </label>
-                          {checked && (
-                            <Select
-                              value={selectedServices[svc.slug]}
-                              onValueChange={(v) => v && setSelectedServices((prev) => ({ ...prev, [svc.slug]: v }))}
-                            >
-                              <SelectTrigger className="w-32 h-8 text-xs">
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {IMPACT_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
-                              </SelectContent>
-                            </Select>
-                          )}
-                        </div>
-                      );
-                    })}
+              <IncidentField label="Affected Services">
+                <ServicePicker
+                  value={selectedServiceSlugs}
+                  onChange={(slugs) =>
+                    setSelectedServices((prev) => {
+                      const next: Record<string, string> = {};
+                      for (const slug of slugs) next[slug] = prev[slug] ?? "DOWN";
+                      return next;
+                    })
+                  }
+                  placeholder="Select services…"
+                />
+                {selectedServiceSlugs.length > 0 && (
+                  <div className="mt-3 rounded-xl border border-border divide-y divide-border">
+                    {selectedServiceSlugs.map((slug) => (
+                      <div key={slug} className="flex items-center gap-3 px-4 py-2.5">
+                        <span className="flex-1 text-sm text-foreground">
+                          {serviceByName.get(slug)?.name ?? slug}
+                        </span>
+                        <Select
+                          value={selectedServices[slug]}
+                          onValueChange={(v) => v && setSelectedServices((prev) => ({ ...prev, [slug]: v }))}
+                        >
+                          <SelectTrigger className="w-32 h-8 text-xs">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {IMPACT_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    ))}
                   </div>
-                </IncidentField>
-              )}
+                )}
+              </IncidentField>
 
               <IncidentField
                 label={<>Initial Update <span className="text-xs font-normal text-muted-foreground">(Optional)</span></>}

@@ -1,9 +1,9 @@
 import { AlertCircle, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import ServicePicker from "@/components/ServicePicker";
+import { useServicesBySlug } from "@/hooks/useServices";
 import { IMPACT_OPTIONS } from "@/constants/serviceStatus";
-import type { Service } from "@/lib/actions/services";
 import type { IncidentService } from "@/lib/actions/incidents";
 
 export interface ServiceImpact {
@@ -12,48 +12,53 @@ export interface ServiceImpact {
 }
 
 interface Props {
-  allServices: Service[];
   incidentServices: IncidentService[];
   serviceImpacts: ServiceImpact[];
   isResolved: boolean;
   impactError: string;
   hasImpactChanged: boolean;
   isSaving: boolean;
-  onToggleService: (slug: string) => void;
+  onChangeServices: (slugs: string[]) => void;
   onSetImpact: (slug: string, impact: string) => void;
   onSave: () => void;
 }
 
 function IncidentImpactSection(props: Props) {
   const {
-    allServices, incidentServices, serviceImpacts, isResolved,
-    impactError, hasImpactChanged, isSaving, onToggleService, onSetImpact, onSave,
+    incidentServices, serviceImpacts, isResolved,
+    impactError, hasImpactChanged, isSaving, onChangeServices, onSetImpact, onSave,
   } = props;
 
-  function isSelected(slug: string) {
-    return serviceImpacts.some((s) => s.slug === slug);
-  }
+  const slugs = serviceImpacts.map((s) => s.slug);
+  const { data: services = [] } = useServicesBySlug(slugs);
+  const serviceByName = new Map(services.map((s) => [s.slug, s]));
+  const triggeringBySlug = new Map(
+    incidentServices
+      .filter((s) => s.triggeringCheckSlug)
+      .map((s) => [s.serviceSlug, s.triggeringCheckSlug as string])
+  );
 
   return (
     <div className="rounded-xl border border-border bg-card overflow-hidden">
+      <div className="px-5 py-4">
+        <ServicePicker
+          value={slugs}
+          onChange={onChangeServices}
+          disabled={isResolved}
+          placeholder="Add services…"
+        />
+      </div>
+
       <div className="divide-y divide-border">
-        {allServices.length === 0 ? (
-          <p className="px-5 py-8 text-center text-sm text-muted-foreground">No services found.</p>
+        {serviceImpacts.length === 0 ? (
+          <p className="px-5 py-8 text-center text-sm text-muted-foreground">No services affected.</p>
         ) : (
-          allServices.map((svc) => {
-            const selected = isSelected(svc.slug);
-            const impact = serviceImpacts.find((s) => s.slug === svc.slug)?.impact ?? "DEGRADED";
-            const triggeringCheckSlug = incidentServices.find((s) => s.serviceSlug === svc.slug)?.triggeringCheckSlug;
+          serviceImpacts.map((svc) => {
+            const triggeringCheckSlug = triggeringBySlug.get(svc.slug);
             return (
               <div key={svc.slug} className="flex items-center gap-4 px-5 py-3">
-                <Checkbox
-                  id={`svc-${svc.slug}`}
-                  checked={selected}
-                  onCheckedChange={() => onToggleService(svc.slug)}
-                  disabled={isResolved}
-                />
-                <label htmlFor={`svc-${svc.slug}`} className="flex-1 text-sm font-medium cursor-pointer select-none">
-                  {svc.name}
+                <label className="flex-1 text-sm font-medium select-none">
+                  {serviceByName.get(svc.slug)?.name ?? svc.slug}
                   <span className="ml-2 text-xs text-muted-foreground font-normal">{svc.slug}</span>
                   {triggeringCheckSlug && (
                     <span className="ml-2 text-xs text-muted-foreground font-normal">
@@ -61,18 +66,20 @@ function IncidentImpactSection(props: Props) {
                     </span>
                   )}
                 </label>
-                {selected && (
-                  <Select value={impact} onValueChange={(v) => v && onSetImpact(svc.slug, v)} disabled={isResolved}>
-                    <SelectTrigger className="w-40 h-8 text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {IMPACT_OPTIONS.map((opt) => (
-                        <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
+                <Select
+                  value={svc.impact}
+                  onValueChange={(v) => v && onSetImpact(svc.slug, v)}
+                  disabled={isResolved}
+                >
+                  <SelectTrigger className="w-40 h-8 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {IMPACT_OPTIONS.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             );
           })
