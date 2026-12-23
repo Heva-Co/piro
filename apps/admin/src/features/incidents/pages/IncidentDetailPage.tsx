@@ -9,7 +9,6 @@ import { SectionAccordion } from "@/components/ui/section-accordion";
 import DangerZone from "@/components/DangerZone/DangerZone";
 import { Button } from "@/components/ui/button";
 import { WarningConfirmDialog } from "@/components/ui/warning-confirm-dialog";
-import { useAllServices } from "@/hooks/useServices";
 import { incidentsApi } from "@/lib/actions/incidents";
 import type { IncidentVisibilityKey } from "@/constants/incidents";
 import { QUERY_KEYS } from "@/constants/api";
@@ -41,8 +40,6 @@ function IncidentDetailPage() {
     enabled: !!id,
   });
 
-  const { data: allServices = [] } = useAllServices();
-
   // ── Title edit state ────────────────────────────────────────────────────────
   const [title, setTitle] = useState("");
   const [titleInit, setTitleInit] = useState(false);
@@ -71,12 +68,16 @@ function IncidentDetailPage() {
       )
     : false;
 
-  function toggleService(slug: string) {
-    setServiceImpacts((prev) =>
-      prev.some((s) => s.slug === slug)
-        ? prev.filter((s) => s.slug !== slug)
-        : [...prev, { slug, impact: "DEGRADED" }]
-    );
+  function changeServices(slugs: string[]) {
+    setServiceImpacts((prev) => {
+      const nextSet = new Set(slugs);
+      const kept = prev.filter((s) => nextSet.has(s.slug));
+      const keptSlugs = new Set(kept.map((s) => s.slug));
+      const added = slugs
+        .filter((slug) => !keptSlugs.has(slug))
+        .map((slug) => ({ slug, impact: "DEGRADED" }));
+      return [...kept, ...added];
+    });
   }
 
   function setImpact(slug: string, impact: string) {
@@ -270,14 +271,13 @@ function IncidentDetailPage() {
         disableCard
       >
         <IncidentImpactSection
-          allServices={allServices}
           incidentServices={incident.services ?? []}
           serviceImpacts={serviceImpacts}
           isResolved={isResolved}
           impactError={impactError}
           hasImpactChanged={hasImpactChanged}
           isSaving={saveImpactMutation.isPending}
-          onToggleService={toggleService}
+          onChangeServices={changeServices}
           onSetImpact={setImpact}
           onSave={() => saveImpactMutation.mutate()}
         />
